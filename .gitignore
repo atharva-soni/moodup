@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+*.pyo
+data/mood_log.db
+data/.consent_given
+.env
+*.swp
+*.swo

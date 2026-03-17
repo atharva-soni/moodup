@@ -1,0 +1,72 @@
+{
+  "version": "1.0",
+
+  "display": {
+    "width": 1024,
+    "height": 600,
+    "fullscreen": true,
+    "fps_cap": 60
+  },
+
+  "camera": {
+    "device_index": 0,
+    "capture_width": 640,
+    "capture_height": 480,
+    "detection_fps": 10,
+    "detection_width": 320,
+    "detection_height": 240,
+    "show_indicator": true,
+    "enabled": true
+  },
+
+  "calm_down": {
+    "red_zone_trigger_seconds": 90,
+    "breathing_cycle_seconds": 4,
+    "auto_exit_seconds": 30,
+    "enabled": true
+  },
+
+  "ui": {
+    "header_text": "How are you feeling?",
+    "zone_labels": {
+      "red": "UPSET",
+      "blue": "HAPPY",
+      "yellow": "SAD",
+      "green": "CALM"
+    },
+    "zone_descriptions": {
+      "red": "Bad mood",
+      "blue": "Good mood",
+      "yellow": "Okay mood",
+      "green": "Calm mood"
+    },
+    "font_size_tile": 22,
+    "font_size_header": 28,
+    "response_display_seconds": 8
+  },
+
+  "privacy": {
+    "store_images": false,
+    "log_zone_only": true,
+    "consent_required": true,
+    "consent_text": "This device helps you check in with your feelings.\nNo photos are saved. No one sees your face.\nOnly your mood color is recorded.\n\nTap OK to begin."
+  },
+
+  "dashboard": {
+    "enabled": true,
+    "port": 8080,
+    "host": "127.0.0.1"
+  },
+
+  "audio": {
+    "enabled": false,
+    "volume": 0.7
+  },
+
+  "paths": {
+    "models_dir": "models",
+    "data_dir": "data",
+    "responses_file": "data/responses.json",
+    "mood_db": "data/mood_log.db"
+  }
+}

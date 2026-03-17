@@ -1,0 +1,110 @@
+{
+  "version": "1.0",
+  "privacy_note": "No personal data is stored or transmitted. Responses are pre-approved by school staff.",
+  "zones": {
+    "red": {
+      "label": "UPSET",
+      "color": [192, 57, 43],
+      "emotions": {
+        "furious": [
+          "It's okay to feel really angry right now. Try squeezing your hands tight, then let go slowly.",
+          "Big feelings are hard. Take three slow breaths in through your nose, out through your mouth.",
+          "You're feeling furious. That's okay. Step back, breathe, and give yourself a moment."
+        ],
+        "nervous": [
+          "Feeling nervous is normal. Take a slow, deep breath and remind yourself you are safe.",
+          "It's okay to feel nervous. Try three deep breaths and count to five slowly.",
+          "You're feeling nervous. Breathe in for four counts, then out for four counts."
+        ],
+        "worried": [
+          "It's okay to feel worried. Try three slow breaths in for four, out for four.",
+          "Feeling worried is okay. Would you like to sit quietly for a minute?",
+          "You're feeling worried. Take a slow breath. You are safe right here, right now."
+        ],
+        "angry": [
+          "It's okay to feel angry. Try squeezing something soft or taking five slow breaths.",
+          "Anger is a normal feeling. Take a slow breath and give yourself a moment.",
+          "You're feeling angry. That's okay. Try breathing in slowly and out even slower."
+        ]
+      }
+    },
+    "blue": {
+      "label": "HAPPY",
+      "color": [36, 113, 163],
+      "emotions": {
+        "cheerful": [
+          "You're feeling cheerful. That's wonderful! Enjoy this good feeling.",
+          "Cheerful is a great feeling. Take a moment to enjoy it.",
+          "You're in a cheerful mood. That's really nice. Smile and enjoy it!"
+        ],
+        "ecstatic": [
+          "You're feeling ecstatic! That's amazing. Breathe and enjoy every bit of it.",
+          "Ecstatic is such a wonderful feeling. Take a deep breath and enjoy this moment.",
+          "You're incredibly happy right now. That's great. Enjoy it and share a smile!"
+        ],
+        "happy": [
+          "You're feeling happy. That's great! Keep that smile going.",
+          "Happiness is a beautiful feeling. Enjoy every moment of it.",
+          "You're feeling happy. That's wonderful. Take a moment to enjoy this good feeling."
+        ],
+        "excited": [
+          "You're excited. That's a great energy! Take a deep breath to focus that excitement.",
+          "Feeling excited is wonderful. Take a slow breath so you can enjoy every moment.",
+          "You're feeling excited. That's awesome! Breathe in slowly and enjoy this feeling."
+        ]
+      }
+    },
+    "yellow": {
+      "label": "SAD",
+      "color": [201, 168, 13],
+      "emotions": {
+        "lonely": [
+          "Feeling lonely is hard. It's okay to need company. You are not alone.",
+          "It's okay to feel lonely sometimes. Take a quiet moment for yourself right now.",
+          "You're feeling lonely. That's a real feeling. Take a slow breath."
+        ],
+        "sad": [
+          "Feeling sad is okay. Would you like to sit quietly for a minute?",
+          "It's okay to feel sad. Take a slow breath and give yourself a gentle moment.",
+          "You're feeling sad. That's okay. Take three slow breaths and be kind to yourself."
+        ],
+        "hopeless": [
+          "It's okay to feel this way. Take a slow breath. Things can get better, one step at a time.",
+          "Feeling hopeless is really hard. Take a slow, gentle breath. You are not alone.",
+          "You're having a really tough feeling right now. Take a slow breath. You are cared for."
+        ],
+        "disappointed": [
+          "Feeling disappointed is hard. Take a slow breath. It's okay to feel this way.",
+          "It's okay to feel disappointed. Take a gentle breath and give yourself a moment.",
+          "You're feeling disappointed. That's a real feeling. Tomorrow is a new day."
+        ]
+      }
+    },
+    "green": {
+      "label": "CALM",
+      "color": [30, 132, 73],
+      "emotions": {
+        "at_ease": [
+          "You're feeling at ease. That's a lovely place to be. Enjoy this calm feeling.",
+          "At ease is a great feeling. Take a slow breath and enjoy this peaceful moment.",
+          "You're feeling at ease right now. That's wonderful. Take a moment to enjoy it."
+        ],
+        "content": [
+          "You're feeling content. That's a really good feeling. Enjoy it.",
+          "Contentment is a warm, good feeling. Take a slow breath and enjoy this moment.",
+          "You're feeling content. That's wonderful. Take a gentle breath and stay in this feeling."
+        ],
+        "calm": [
+          "You're feeling calm. That's a great place to be. Take a slow breath and enjoy it.",
+          "Calm is a wonderful feeling. You're doing really well right now.",
+          "You're feeling calm. Take a gentle breath and enjoy this peaceful moment."
+        ],
+        "serene": [
+          "You're feeling serene. That's a beautiful feeling. Stay in it.",
+          "Serene is a very peaceful feeling. Take a gentle breath and enjoy this moment.",
+          "You're feeling serene right now. That's lovely. Breathe gently and enjoy this calm."
+        ]
+      }
+    }
+  }
+}
