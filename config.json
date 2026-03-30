@@ -16,11 +16,19 @@
     "detection_width": 320,
     "detection_height": 240,
     "show_indicator": true,
+    "show_suggestion_banner": true,
+    "debug_overlay": true,
+    "debug_overlay_width": 160,
+    "debug_overlay_height": 120,
+    "mood_reset_seconds": 5,
+    "smoothing_alpha": 0.3,
     "enabled": true
   },
 
   "calm_down": {
     "red_zone_trigger_seconds": 90,
+    "red_zone_trigger_min": 30,
+    "red_zone_trigger_max": 180,
     "breathing_cycle_seconds": 4,
     "auto_exit_seconds": 30,
     "enabled": true

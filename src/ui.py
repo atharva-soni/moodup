@@ -6,6 +6,8 @@ States: CONSENT → HOME → EMOTIONS → RESPONSE → (HOME)
 import pygame
 import math
 import time
+import numpy as np
+import cv2
 
 # UI States
 STATE_CONSENT  = "consent"
@@ -16,11 +18,6 @@ STATE_CALM     = "calm_down"
 
 # Zone display order (2x2 grid: top-left, top-right, bottom-left, bottom-right)
 ZONE_ORDER = ["red", "blue", "yellow", "green"]
-
-# Emoji per zone (rendered as text fallback if emoji font unavailable)
-ZONE_EMOJI = {
-    "red": ":(", "blue": ":)", "yellow": ":/", "green": ":)"
-}
 
 # Emotion display labels (human-readable)
 EMOTION_LABELS = {
@@ -62,6 +59,8 @@ class MoodUI:
         self.response_text = ""
         self.response_time = 0
         self.suggested_zone = None  # from vision (passive)
+        self.face_detected = False  # from vision
+        self._vision_ref = None  # set by main.py for debug overlay
         self._calm_start = 0
         self._anim_t = 0.0
 
@@ -82,8 +81,6 @@ class MoodUI:
         self.font_breathe = pygame.font.SysFont("DejaVu Sans", 24, bold=True)
         self.font_consent = pygame.font.SysFont("DejaVu Sans", 18)
         self.font_consent_title = pygame.font.SysFont("DejaVu Sans", 26, bold=True)
-        self.font_emoji = pygame.font.SysFont("Noto Color Emoji", 42)
-        self.font_big_emoji = pygame.font.SysFont("Noto Color Emoji", 56)
 
     def _build_tile_rects(self):
         """Precompute 2x2 tile rects for zone and emotion grids."""
@@ -157,7 +154,7 @@ class MoodUI:
 
     def update(self, dt):
         """Called every frame. Handle timeouts and animations."""
-        self._anim_t += dt
+        self._anim_t = (self._anim_t + dt) % 1000.0  # wrap to avoid float precision loss
 
         # Auto-return from response screen
         if self.state == STATE_RESPONSE:
@@ -167,6 +164,9 @@ class MoodUI:
                 self.state = STATE_HOME
                 self.selected_zone = None
                 self.selected_emotion = None
+                # Reset vision mood so stale suggestion doesn't reappear
+                if self._vision_ref is not None:
+                    self._vision_ref.reset_mood()
 
     def draw(self, screen):
         """Render the current state to the pygame screen."""
@@ -177,13 +177,16 @@ class MoodUI:
         elif self.state == STATE_HOME:
             self._draw_header(screen, self.cfg["ui"]["header_text"])
             self._draw_zone_grid(screen)
+            self._draw_suggestion_banner(screen)
             self._draw_camera_indicator(screen)
+            self._draw_debug_overlay(screen)
         elif self.state == STATE_EMOTIONS:
             zone_label = self.cfg["ui"]["zone_labels"].get(self.selected_zone, "")
             self._draw_header(screen, f"I feel {zone_label}...")
             self._draw_emotion_grid(screen)
             self._draw_back_button(screen)
             self._draw_camera_indicator(screen)
+            self._draw_debug_overlay(screen)
         elif self.state == STATE_RESPONSE:
             self._draw_response(screen)
             self._draw_camera_indicator(screen)
@@ -201,11 +204,14 @@ class MoodUI:
             rect = self.tile_rects[i]
             color = ZONE_COLORS[zone_key]
 
-            # Subtle glow if vision suggests this zone
+            # Pulsing glow if vision suggests this zone
             if self.suggested_zone == zone_key:
-                glow_color = _lighten(color, 40)
+                pulse = 0.5 + 0.5 * math.sin(self._anim_t * 3.0)
+                glow_amount = int(25 + 35 * pulse)
+                glow_color = _lighten(color, glow_amount)
                 pygame.draw.rect(screen, glow_color, rect)
-                pygame.draw.rect(screen, (255, 255, 255), rect, 4)
+                border_w = 3 + int(2 * pulse)
+                pygame.draw.rect(screen, (255, 255, 255), rect, border_w)
             else:
                 pygame.draw.rect(screen, color, rect)
 
@@ -371,8 +377,83 @@ class MoodUI:
                                ok_rect.centery - ok_surf.get_height() // 2))
 
     def _draw_camera_indicator(self, screen):
-        """Green dot + text when camera is active."""
-        if self.cfg["camera"]["show_indicator"] and self.cfg["camera"]["enabled"]:
-            pygame.draw.circle(screen, (30, 200, 30), (self.W - 20, 15), 6)
-            ind_surf = self.font_small.render("CAM", True, (30, 200, 30))
-            screen.blit(ind_surf, (self.W - 55, 6))
+        """Green dot + text when camera is active. Face icon when face detected."""
+        if not (self.cfg["camera"]["show_indicator"] and self.cfg["camera"]["enabled"]):
+            return
+
+        x_right = self.W - 20
+
+        # Camera active dot
+        pygame.draw.circle(screen, (30, 200, 30), (x_right, 15), 6)
+        ind_surf = self.font_small.render("CAM", True, (30, 200, 30))
+        screen.blit(ind_surf, (x_right - 35, 6))
+
+        # Face detected indicator
+        if self.face_detected:
+            face_color = (30, 200, 30)
+            face_label = "FACE"
+        else:
+            face_color = (120, 120, 120)
+            face_label = "NO FACE"
+        face_surf = self.font_small.render(face_label, True, face_color)
+        screen.blit(face_surf, (x_right - 35 - face_surf.get_width() - 12, 6))
+
+    def _draw_suggestion_banner(self, screen):
+        """Show 'You might be feeling...' banner when vision detects a zone."""
+        if not self.cfg["camera"].get("show_suggestion_banner", True):
+            return
+        if not self.suggested_zone or not self.face_detected:
+            return
+
+        zone_label = self.cfg["ui"]["zone_labels"].get(self.suggested_zone, "")
+        zone_color = ZONE_COLORS.get(self.suggested_zone, (100, 100, 100))
+        text = f"You might be feeling {zone_label}"
+
+        # Banner background — semi-transparent bar at bottom of header
+        banner_h = 32
+        banner_y = self.HEADER_H - banner_h
+        banner_surf = pygame.Surface((self.W, banner_h), pygame.SRCALPHA)
+        pulse = 0.5 + 0.5 * math.sin(self._anim_t * 2.5)
+        alpha = int(160 + 60 * pulse)
+        banner_surf.fill((*zone_color, alpha))
+        screen.blit(banner_surf, (0, banner_y))
+
+        # Text
+        text_surf = self.font_small.render(text, True, (255, 255, 255))
+        screen.blit(text_surf, (self.W // 2 - text_surf.get_width() // 2,
+                                banner_y + banner_h // 2 - text_surf.get_height() // 2))
+
+    def _draw_debug_overlay(self, screen):
+        """PiP camera feed with face box and zone label (test mode only)."""
+        if not self.cfg["camera"].get("debug_overlay", False):
+            return
+        if self._vision_ref is None:
+            return
+
+        frame_bgr = self._vision_ref.get_debug_frame()
+        if frame_bgr is None:
+            return
+
+        ow = self.cfg["camera"].get("debug_overlay_width", 160)
+        oh = self.cfg["camera"].get("debug_overlay_height", 120)
+
+        # Resize and convert BGR → RGB for Pygame
+        small = cv2.resize(frame_bgr, (ow, oh))
+        rgb = cv2.cvtColor(small, cv2.COLOR_BGR2RGB)
+
+        # numpy (H, W, 3) → pygame surface
+        surf = pygame.surfarray.make_surface(np.transpose(rgb, (1, 0, 2)))
+
+        # Draw border
+        border = 2
+        bx = self.W - ow - 10
+        by = 28
+        pygame.draw.rect(screen, (255, 255, 255), (bx - border, by - border,
+                                                     ow + border * 2, oh + border * 2), border)
+        screen.blit(surf, (bx, by))
+
+        # Label
+        state = self._vision_ref.get_state()
+        fps_txt = f"{state['fps']:.1f}fps"
+        lbl_surf = self.font_small.render(fps_txt, True, (255, 255, 0))
+        screen.blit(lbl_surf, (bx, by + oh + 4))

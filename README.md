@@ -11,12 +11,28 @@ A classroom-stationed device that helps students with Autism or Down Syndrome id
 ## How It Works
 
 1. Student approaches the device
-2. Taps one of 4 mood zones (Upset / Happy / Sad / Calm)
-3. Taps a specific emotion within that zone (e.g., "Worried" under Upset)
-4. Receives a calm, pre-approved supportive message
-5. Device logs the mood zone anonymously (timestamp + zone only)
+2. Camera passively detects their face and suggests a mood zone (pulsing glow + banner)
+3. Student taps one of 4 mood zones (Upset / Happy / Sad / Calm)
+4. Taps a specific emotion within that zone (e.g., "Worried" under Upset)
+5. Receives a calm, pre-approved supportive message
+6. Device logs the mood zone anonymously (timestamp + zone only when `log_zone_only: true`)
 
-A camera passively suggests a zone based on facial expression, but touch input is always primary. If sustained distress is detected for 90 seconds with no interaction, the screen automatically enters Calm Down Mode with a guided breathing animation.
+The camera suggestion is passive — touch input is always primary. If sustained distress is detected for 90 seconds with no interaction, the screen automatically enters Calm Down Mode with a guided breathing animation.
+
+### Multi-Face Detection
+
+When multiple faces are in view, the device prioritizes the **largest, most centered face** as the primary user. The selection algorithm weighs:
+- 40% face area (larger = closer = primary user)
+- 30% center proximity (centered in frame = directly facing the device)
+- 30% detection confidence
+
+### Mood Reset
+
+The camera's mood suggestion automatically expires after a configurable interval (default 5 seconds), requiring fresh detection to reappear. The suggestion also resets when the user:
+- Selects an emotion
+- Dismisses a response (tap or auto-timeout)
+- Navigates back to the home screen
+- Exits Calm Down mode
 
 ## Hardware
 
@@ -35,10 +51,11 @@ A camera passively suggests a zone based on facial expression, but touch input i
 | OS | Raspbian Bookworm 12 | armhf 32-bit | — |
 | Runtime | Python | 3.11.2 | 32-bit ELF |
 | UI | Pygame (SDL2) | 2.1.2 | 57.9 fps, native touch events |
-| Camera | python3-opencv | 4.6.0 | 56.6 ms/frame |
-| Face Detection | tflite-runtime + BlazeFace | 2.14.0 | 24.7 ms/frame |
-| Face Landmarks | tflite-runtime + Face Mesh | 2.14.0 | 35.3 ms/frame, 468 points |
+| Camera | python3-opencv | 4.6.0 | 37.9 ms/frame |
+| Face Detection | tflite-runtime + BlazeFace | 2.14.0 | 24.1 ms/frame, multi-face with best-face selection |
+| Face Landmarks | tflite-runtime + Face Mesh | 2.14.0 | 50.2 ms/frame, 468 points |
 | Emotion Scoring | NumPy (pure geometry) | 1.24.2 | < 1 ms |
+| Full Pipeline | Capture + Detect + Mesh + Score | — | ~74.4 ms (~13 fps) |
 | Responses | responses.json | — | < 1 ms lookup |
 | Mood Log | SQLite3 | stdlib | 12.7 ms/100 rows |
 | Dashboard | Flask | 2.2.2 | localhost:8080 |
@@ -52,12 +69,13 @@ A camera passively suggests a zone based on facial expression, but touch input i
 ├── src/
 │   ├── main.py           # Entry point, Pygame event loop
 │   ├── ui.py             # Zone grid, emotion picker, response display, Calm Down
+│   │                     #   Suggestion banner, pulsing glow, debug overlay
 │   ├── vision.py         # Camera capture, BlazeFace, Face Mesh (background thread)
-│   ├── scoring.py        # Landmark geometry → energy × comfort → zone (in vision.py)
+│   │                     #   Multi-face selection, mood expiry, debug frame
 │   ├── responses.py      # ResponseLibrary — loads responses.json
 │   ├── logger.py         # SQLite mood log (anonymous)
 │   ├── config.py         # Reads config.json at startup
-│   ├── calm_down.py      # 90s red-zone trigger + auto-exit logic
+│   ├── calm_down.py      # Configurable red-zone trigger + auto-exit logic
 │   ├── consent.py        # First-use consent screen persistence
 │   └── dashboard.py      # Flask teacher dashboard (localhost:8080)
 ├── models/
@@ -69,8 +87,10 @@ A camera passively suggests a zone based on facial expression, but touch input i
 ├── templates/
 │   └── dashboard.html        # Teacher dashboard template
 ├── config.json               # Admin-editable settings
+├── generate_responses.py     # Laptop-side Ollama response generator
 ├── requirements.txt          # pip dependencies
 ├── moodup.service            # systemd unit file
+├── FEATURES.md               # BDD specification (Gherkin format)
 └── README.md
 ```
 
@@ -137,15 +157,32 @@ All settings are in `config.json`. The app reads it once at startup.
 |---------|-------------|
 | `display` | `width`, `height`, `fullscreen`, `fps_cap` |
 | `camera` | `device_index`, `capture_width/height`, `detection_fps`, `enabled` |
-| `calm_down` | `red_zone_trigger_seconds` (default 90), `breathing_cycle_seconds` (default 4), `enabled` |
+| `camera` | `show_suggestion_banner`, `debug_overlay`, `mood_reset_seconds` (default 5) |
+| `calm_down` | `red_zone_trigger_seconds` (default 90, range 30-180), `breathing_cycle_seconds`, `enabled` |
 | `ui` | `header_text`, `zone_labels`, `zone_descriptions`, `response_display_seconds` |
-| `privacy` | `store_images` (always false), `consent_required`, `consent_text` |
+| `privacy` | `store_images` (always false), `log_zone_only` (default true), `consent_required` |
 | `dashboard` | `enabled`, `port` (default 8080), `host` (default 127.0.0.1) |
-| `audio` | `enabled` (default false), `volume` |
 
 ### Disabling the Camera
 
 Set `camera.enabled` to `false` in `config.json`. The touch UI works fully without a camera — facial detection and Calm Down auto-trigger are simply disabled.
+
+### Debug Overlay (Testing Mode)
+
+Set `camera.debug_overlay` to `true` in `config.json` to show a picture-in-picture camera feed with:
+- Face bounding box (green = scored, orange = detected but scoring failed)
+- Zone label, energy, and comfort values
+- Real-time FPS counter
+
+### Calm Down Timing
+
+| Setting | Seconds | Use case |
+|---------|---------|----------|
+| `red_zone_trigger_min` | 30 | Quick testing |
+| `red_zone_trigger_seconds` | 90 (default) | Production use |
+| `red_zone_trigger_max` | 180 | Fewer triggers |
+
+Values outside the min/max range are automatically clamped with a console warning.
 
 ## UI States
 
@@ -157,9 +194,16 @@ CONSENT ──tap OK──→ HOME ──tap zone──→ EMOTIONS ──tap em
                       └──90s red zone + no touch──→ CALM_DOWN ──tap/zone shift──→ HOME
 ```
 
+### Camera Integration on HOME Screen
+
+- **Pulsing glow**: The zone tile matching the camera's detected mood pulses with an animated border
+- **Suggestion banner**: Semi-transparent bar showing "You might be feeling UPSET" (configurable via `show_suggestion_banner`)
+- **Face indicator**: Top-right shows green "FACE" when detected, grey "NO FACE" when not
+- **Camera dot**: Green dot with "CAM" label when camera is active
+
 ## Emotion Framework
 
-Based on the Yale Mood Meter (Energy × Comfort axes), with an intentional Blue/Yellow swap approved by the teacher:
+Based on the Yale Mood Meter (Energy x Comfort axes), with an intentional Blue/Yellow swap approved by the teacher:
 
 | Zone | Label | Energy | Comfort | Emotions |
 |------|-------|--------|---------|----------|
@@ -167,6 +211,27 @@ Based on the Yale Mood Meter (Energy × Comfort axes), with an intentional Blue/
 | Blue | HAPPY | High | Comfortable | Cheerful, Ecstatic, Happy, Excited |
 | Yellow | SAD | Low | Uncomfortable | Lonely, Sad, Hopeless, Disappointed |
 | Green | CALM | Low | Comfortable | At Ease, Content, Calm, Serene |
+
+### Facial Scoring Model
+
+Five geometric features extracted from 468 Face Mesh landmarks:
+
+| Feature | Landmarks | Measures |
+|---------|-----------|----------|
+| Smile index | 61, 291, 13, 14 | Mouth openness relative to width (positive valence) |
+| Mouth corner droop | 61, 291, 13, 14 | Corners below mouth center (negative valence / sadness) |
+| Brow raise | 70, 159, 145 | Brow height above eye center (surprise / alertness) |
+| Brow furrow | 107, 336 | Inner brows pulled together (tension / discomfort) |
+| Eye openness | 159, 145, 386, 374 | Average eye aperture across both eyes (arousal) |
+
+Axis computation:
+
+| Axis | Formula |
+|------|---------|
+| **Energy** | eye_open * 0.35 + brow_raise * 0.25 + smile * 0.20 + brow_furrow * 0.20 |
+| **Comfort** | smile * 0.30 + (1 - droop) * 0.30 + (1 - brow_furrow) * 0.25 + eye_open * 0.15 |
+
+Zone mapping: `energy >= 0.5 && comfort < 0.5 → Red`, `energy >= 0.5 && comfort >= 0.5 → Blue`, `energy < 0.5 && comfort < 0.5 → Yellow`, `else → Green`.
 
 ## Generating Responses
 
@@ -209,14 +274,16 @@ The dashboard is bound to `127.0.0.1` only and is not accessible from other devi
 
 Privacy is enforced by architecture, not just policy:
 
-- **No images stored** — camera frames exist in RAM for < 70ms during inference, then discarded
+- **No images stored** — camera frames exist in RAM for < 75ms during inference, then discarded
 - **No network calls** — zero imports of `urllib`, `requests`, or `http.client`
 - **No LLM at runtime** — no API keys, no tokens, no model binaries on the Pi
-- **Anonymous logging** — SQLite stores `(timestamp, zone)` only. No student ID, name, or biometric data
-- **Camera indicator** — green dot on screen whenever the camera is active (cannot be disabled)
+- **Anonymous logging** — SQLite stores `(timestamp, zone)` when `log_zone_only: true`. No student ID, name, or biometric data
+- **Camera indicator** — green dot on screen whenever the camera is active (cannot be disabled while camera is enabled)
+- **Face indicator** — shows "FACE" / "NO FACE" so students know when they are being observed
 - **Consent screen** — first-use notice must be acknowledged before the app proceeds
 - **Local dashboard** — Flask bound to `127.0.0.1`, not accessible from the network
 - **`store_images: false`** — hardcoded enforcement in `config.py`, cannot be overridden by config file
+- **Mood expiry** — facial mood suggestions expire after `mood_reset_seconds`, no persistent facial data
 
 ## Troubleshooting
 
@@ -224,18 +291,22 @@ Privacy is enforced by architecture, not just policy:
 |---------|----------|
 | Black screen on launch | Check `DISPLAY=:0` is set. Run `echo $DISPLAY`. |
 | Camera not detected | Run `ls /dev/video*`. Check USB connection. Set `camera.enabled: false` to run without camera. |
+| Camera busy | Another process is using `/dev/video0`. Stop other camera apps or the running M∞d Up instance. |
 | Emoji rendering as boxes | Install emoji font: `sudo apt install fonts-noto-color-emoji` |
 | Dashboard not loading | Check port 8080 is free: `ss -tlnp \| grep 8080`. Restart the app. |
 | Touch not responding | Check touchscreen input: `evtest /dev/input/by-id/usb-ILITEK*`. Ensure SDL2 is picking up events. |
 | tflite-runtime import error | Reinstall: `pip3 install tflite-runtime --break-system-packages` |
 | App crashes on startup | Run manually: `python3 /opt/moodup/src/main.py` and check the error output. |
 | Calm Down never triggers | Requires camera enabled AND 90s sustained red-zone with no touch. Check `calm_down.enabled` in config. |
+| Debug overlay not showing | Set `camera.debug_overlay: true` in `config.json` and restart the app. |
+| Stale "FACE" indicator | Should auto-clear after `mood_reset_seconds`. If stuck, check vision thread in logs. |
 
 ## Design Documents
 
 - **Proposal**: `~/Documents/visual-mood-meter-proposal.md` (also `.html`)
 - **Presentation**: `~/Documents/visual-mood-meter-presentation_v3.html`
 - **Architecture**: `~/Documents/architecture-design.html`
+- **BDD Specification**: `FEATURES.md` (Gherkin format)
 
 ## License
 

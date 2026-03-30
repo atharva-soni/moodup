@@ -11,7 +11,12 @@ class CalmDownMonitor:
     def __init__(self, cfg):
         self.cfg = cfg
         self.enabled = cfg["calm_down"]["enabled"]
-        self.trigger_seconds = cfg["calm_down"]["red_zone_trigger_seconds"]
+        trigger = cfg["calm_down"]["red_zone_trigger_seconds"]
+        trigger_min = cfg["calm_down"].get("red_zone_trigger_min", 30)
+        trigger_max = cfg["calm_down"].get("red_zone_trigger_max", 180)
+        self.trigger_seconds = max(trigger_min, min(trigger_max, trigger))
+        if trigger != self.trigger_seconds:
+            print(f"[CalmDown] Trigger clamped: {trigger}s -> {self.trigger_seconds}s (range {trigger_min}-{trigger_max}s)")
         self.auto_exit_seconds = cfg["calm_down"]["auto_exit_seconds"]
 
         self._red_start = None      # When sustained red zone began

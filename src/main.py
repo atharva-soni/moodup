@@ -59,6 +59,7 @@ def main():
     vision = VisionPipeline(cfg)
     if vision.enabled:
         vision.start()
+        ui._vision_ref = vision  # for debug overlay
 
     # ── Calm Down Monitor ─────────────────────────────────────
     calm_monitor = CalmDownMonitor(cfg)
@@ -98,7 +99,11 @@ def main():
                     if action.startswith("emotion_selected:"):
                         emotion = action.split(":")[1]
                         zone = response_lib.zone_for(emotion)
-                        mood_logger.log(zone, emotion)
+                        log_emotion = None if cfg["privacy"].get("log_zone_only", True) else emotion
+                        mood_logger.log(zone, log_emotion)
+                        # Reset vision mood after user makes a choice
+                        if vision.enabled:
+                            vision.reset_mood()
                         print(f"[Mood] Logged: {zone}/{emotion}")
 
                     elif action == "consent_accepted":
@@ -106,11 +111,24 @@ def main():
                         print("[Consent] Accepted and saved")
 
                     elif action == "calm_down_exit":
+                        if vision.enabled:
+                            vision.reset_mood()
                         print("[CalmDown] Exited by touch")
+
+                    elif action == "response_dismissed":
+                        # Reset mood when returning to home screen
+                        if vision.enabled:
+                            vision.reset_mood()
+
+                    elif action == "back_to_home":
+                        # Reset mood when going back to home
+                        if vision.enabled:
+                            vision.reset_mood()
 
         # ── Vision state ──────────────────────────────────────
         if vision.enabled:
             vs = vision.get_state()
+            ui.face_detected = vs["face_detected"]
             ui.suggested_zone = vs["zone"] if vs["face_detected"] else None
 
             # Calm down trigger
