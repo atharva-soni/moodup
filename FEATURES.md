@@ -81,13 +81,14 @@ Feature: Emotion selection and supportive response
 
   Scenario: Response auto-returns to home after timeout
     Given the app is on the RESPONSE screen
-    And the "response_display_seconds" config is set to 8
-    When 8 seconds elapse without any touch
+    And the "response_display_seconds" config is set to 15
+    When 15 seconds elapse without any touch
     Then the app transitions to the HOME screen automatically
     And the vision mood suggestion is reset
 
   Scenario: Tapping the response screen returns home early
     Given the app is on the RESPONSE screen
+    And no bonus content buttons are tapped
     When the student taps anywhere on the screen
     Then the app transitions to the HOME screen immediately
     And the vision mood suggestion is reset
@@ -109,6 +110,7 @@ Feature: Anonymous mood logging
     When the student taps an emotion tile
     Then a new row is inserted into the mood_log SQLite table
     And the row contains a Unix timestamp and the zone name
+    And the zone count overlay on the HOME screen updates immediately
 
   Scenario: Log respects log_zone_only privacy setting
     Given "log_zone_only" is set to true in config.json
@@ -444,4 +446,210 @@ Feature: Runtime configuration via config.json
     When config.reload() is called
     Then the config file is re-read from disk
     And the singleton is updated with fresh values
+
+  Scenario: Content file path is resolved
+    Given config.json has "content_file": "data/content.json"
+    When the config module loads
+    Then the path is resolved to "/opt/moodup/data/content.json"
+```
+
+## Feature: Text-to-Speech (TTS)
+
+```gherkin
+Feature: Offline text-to-speech
+  Supportive responses are read aloud using pyttsx3/espeak.
+
+  Background:
+    Given "audio.enabled" is true in config.json
+    And pyttsx3 is installed with espeak backend
+
+  Scenario: Response is spoken aloud on emotion selection
+    Given the student selects an emotion
+    When the RESPONSE screen is displayed
+    Then the supportive response text is read aloud via TTS
+    And the TTS runs in a background thread (UI does not freeze)
+
+  Scenario: Upset/Sad zones speak response plus joke
+    Given the student selects an emotion in the Red zone
+    When the response is displayed with the appended math joke
+    Then TTS reads both the response and the joke sequentially
+
+  Scenario: Fun Fact or Affirmation is spoken when selected
+    Given the student is on the RESPONSE screen for a Blue zone emotion
+    When the student taps "Fun Fact"
+    Then the fun fact text is read aloud via TTS
+
+  Scenario: TTS is non-blocking
+    Given TTS is speaking a response
+    When a new emotion is selected immediately
+    Then the previous speech is cancelled
+    And the new response is spoken instead
+
+  Scenario: TTS disabled gracefully
+    Given "audio.enabled" is false in config.json
+    When the student selects an emotion
+    Then no speech is produced
+    And the app functions normally without errors
+```
+
+## Feature: Emotion-Based Content
+
+```gherkin
+Feature: Zone-specific bonus content
+  Upset/Sad zones get a math joke; Happy/Calm zones get a choice.
+
+  Background:
+    Given content.json contains math jokes, fun facts, and affirmations
+    And the ContentLibrary has loaded successfully
+
+  Scenario: Upset zone appends a math joke
+    Given the student selects an emotion in the Red zone
+    When the RESPONSE screen is displayed
+    Then the supportive response is shown at the top
+    And a divider line separates the response from the joke
+    And a label reads "Here's something to make you smile:"
+    And a randomly selected math joke is displayed below
+
+  Scenario: Sad zone also appends a math joke
+    Given the student selects an emotion in the Yellow zone
+    When the RESPONSE screen is displayed
+    Then a math joke is appended below the response
+
+  Scenario: Happy zone shows Fun Fact and Affirmation buttons
+    Given the student selects an emotion in the Blue zone
+    When the RESPONSE screen is displayed
+    Then the supportive response is shown at the top
+    And two buttons appear below: "Fun Fact" (blue) and "Affirmation" (green)
+
+  Scenario: Tapping Fun Fact shows a fun fact
+    Given the student is on the RESPONSE screen with bonus buttons
+    When the student taps "Fun Fact"
+    Then the buttons are replaced with a fun fact
+    And the response timer resets to give more reading time
+    And the fun fact is read aloud via TTS
+
+  Scenario: Tapping Affirmation shows an affirmation
+    Given the student is on the RESPONSE screen with bonus buttons
+    When the student taps "Affirmation"
+    Then the buttons are replaced with an affirmation
+    And the response timer resets
+
+  Scenario: Tapping elsewhere dismisses the response
+    Given the student is on the RESPONSE screen with bonus buttons
+    When the student taps outside both buttons
+    Then the app transitions to the HOME screen
+
+  Scenario: Content is randomly selected
+    Given the student selects the same emotion multiple times
+    When the RESPONSE screen is displayed each time
+    Then the joke, fun fact, or affirmation may vary each time
+```
+
+## Feature: Anonymous Interaction Analytics
+
+```gherkin
+Feature: Zone click count tracking for research
+  Anonymous per-day zone counts are displayed for admin review.
+
+  Scenario: Zone count badges on home screen
+    Given "show_zone_counts" is true in config.json
+    And 5 Blue and 3 Red check-ins have occurred today
+    When the HOME screen is displayed
+    Then the Blue zone tile shows a small badge with "5"
+    And the Red zone tile shows a small badge with "3"
+    And Yellow and Green tiles show no badge (count is 0)
+
+  Scenario: Badge updates after each check-in
+    Given the Blue zone has 5 check-ins today
+    When the student selects a Blue zone emotion
+    Then the Blue zone badge updates to "6" on the next HOME screen
+
+  Scenario: Counts are per-day only
+    Given 10 check-ins occurred yesterday
+    And 3 check-ins occurred today
+    Then the zone badges show only today's 3 check-ins
+```
+
+## Feature: Admin Dashboard (On-Device)
+
+```gherkin
+Feature: PIN-protected on-device admin dashboard
+  Teachers access analytics via a gear icon and PIN on the touchscreen.
+
+  Scenario: Gear icon visible on home screen
+    Given the app is on the HOME screen
+    Then a small gear icon is visible in the top-right of the header
+
+  Scenario: Tapping gear opens PIN entry
+    Given "admin.pin_enabled" is true in config.json
+    When the teacher taps the gear icon
+    Then the ADMIN_PIN screen is displayed
+    And a 4-digit PIN entry with number pad is shown
+
+  Scenario: Correct PIN opens admin dashboard
+    Given the ADMIN_PIN screen is displayed
+    When the teacher enters the correct 4-digit PIN
+    Then the ADMIN_DASHBOARD screen is displayed
+    And a bar chart of today's zone counts is shown
+
+  Scenario: Incorrect PIN shows error
+    Given the ADMIN_PIN screen is displayed
+    When the teacher enters an incorrect PIN
+    Then "Incorrect PIN — try again" is shown briefly
+    And the PIN entry is cleared
+
+  Scenario: Cancel returns to home
+    Given the ADMIN_PIN screen is displayed
+    When the teacher taps the "C" (cancel) button
+    Then the app transitions to the HOME screen
+
+  Scenario: Admin dashboard shows bar chart
+    Given the ADMIN_DASHBOARD screen is displayed
+    Then four coloured bars represent Red, Blue, Yellow, Green zone counts
+    And the count is shown above each bar
+    And the date is displayed with navigation arrows
+
+  Scenario: Date navigation
+    Given the admin dashboard shows today's data
+    When the teacher taps the "<" arrow
+    Then the chart updates to show yesterday's data
+    And the date label changes to yesterday's date
+    When the teacher taps the ">" arrow
+    Then the chart returns to today's data
+
+  Scenario: Cannot navigate past today
+    Given the admin dashboard shows today's data
+    When the teacher taps the ">" arrow
+    Then the date does not change
+
+  Scenario: Back button exits admin
+    Given the ADMIN_DASHBOARD screen is displayed
+    When the teacher taps "< Back"
+    Then the app transitions to the HOME screen
+```
+
+## Feature: Web Dashboard Analytics
+
+```gherkin
+Feature: Flask dashboard with date-based analytics
+  The web dashboard includes a date picker and bar chart.
+
+  Scenario: Date picker and bar chart
+    Given the teacher opens http://127.0.0.1:8080
+    Then a date picker input is shown
+    And a bar chart displays zone counts for the selected date
+
+  Scenario: Changing date updates the chart
+    Given the teacher selects a different date in the picker
+    Then the bar chart fetches /api/counts/YYYY-MM-DD
+    And the bars update to show that date's zone counts
+
+  Scenario: API returns date-specific counts
+    Given 3 red and 2 green check-ins on 2026-03-29
+    When a GET request is made to /api/counts/2026-03-29
+    Then the response is {"red": 3, "green": 2}
+
+  Scenario: API returns available dates
+    When a GET request is made to /api/dates
+    Then the response is a JSON list of date strings with data
 ```

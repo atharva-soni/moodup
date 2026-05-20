@@ -44,5 +44,22 @@ class MoodLogger:
         cur = self._conn.execute("SELECT COUNT(*) FROM mood_log")
         return cur.fetchone()[0]
 
+    def zone_counts_for_date(self, date_str):
+        """Return zone → count dict for a specific date (YYYY-MM-DD)."""
+        cur = self._conn.execute(
+            "SELECT zone, COUNT(*) FROM mood_log "
+            "WHERE date(ts, 'unixepoch', 'localtime') = ? GROUP BY zone",
+            (date_str,)
+        )
+        return dict(cur.fetchall())
+
+    def available_dates(self):
+        """Return list of date strings (YYYY-MM-DD) that have data, newest first."""
+        cur = self._conn.execute(
+            "SELECT DISTINCT date(ts, 'unixepoch', 'localtime') as d "
+            "FROM mood_log ORDER BY d DESC"
+        )
+        return [r[0] for r in cur.fetchall()]
+
     def close(self):
         self._conn.close()

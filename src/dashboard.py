@@ -38,6 +38,16 @@ def create_app(cfg, mood_logger):
         since = int(time.time()) - 86400
         return jsonify(mood_logger.zone_counts(since_ts=since))
 
+    @app.route("/api/counts/<date_str>")
+    def api_counts_for_date(date_str):
+        """Zone counts for a specific date (YYYY-MM-DD)."""
+        return jsonify(mood_logger.zone_counts_for_date(date_str))
+
+    @app.route("/api/dates")
+    def api_dates():
+        """List of dates that have mood data."""
+        return jsonify(mood_logger.available_dates())
+
     @app.route("/api/recent")
     def api_recent():
         return jsonify(mood_logger.recent(limit=50))

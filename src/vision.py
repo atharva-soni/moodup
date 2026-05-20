@@ -395,8 +395,6 @@ class VisionPipeline:
             eye_bot_l    = landmarks[145]   # left eye bottom
             eye_top_r    = landmarks[386]   # right eye top
             eye_bot_r    = landmarks[374]   # right eye bottom
-            nose_tip     = landmarks[1]     # nose tip (reference point)
-
             # -- Feature 1: Smile index --
             # How open is the mouth vertically vs horizontally?
             mouth_w = abs(mouth_right[0] - mouth_left[0]) + 1e-6
@@ -454,7 +452,7 @@ class VisionPipeline:
                 eye_open * 0.15
             ))
 
-        except (IndexError, Exception):
+        except Exception:
             energy, comfort = 0.5, 0.5
 
         # Map to zone (Yale Mood Meter quadrant)

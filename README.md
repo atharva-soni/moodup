@@ -14,8 +14,10 @@ A classroom-stationed device that helps students with Autism or Down Syndrome id
 2. Camera passively detects their face and suggests a mood zone (pulsing glow + banner)
 3. Student taps one of 4 mood zones (Upset / Happy / Sad / Calm)
 4. Taps a specific emotion within that zone (e.g., "Worried" under Upset)
-5. Receives a calm, pre-approved supportive message
-6. Device logs the mood zone anonymously (timestamp + zone only when `log_zone_only: true`)
+5. Receives a calm, pre-approved supportive message read aloud via TTS
+6. **Upset/Sad zones:** A funny math joke is appended to the response
+7. **Happy/Calm zones:** Student chooses between a "Fun Fact" or "Affirmation"
+8. Device logs the mood zone anonymously (timestamp + zone only when `log_zone_only: true`)
 
 The camera suggestion is passive — touch input is always primary. If sustained distress is detected for 90 seconds with no interaction, the screen automatically enters Calm Down Mode with a guided breathing animation.
 
@@ -33,6 +35,34 @@ The camera's mood suggestion automatically expires after a configurable interval
 - Dismisses a response (tap or auto-timeout)
 - Navigates back to the home screen
 - Exits Calm Down mode
+
+### Text-to-Speech (TTS)
+
+Offline TTS powered by pyttsx3 with the espeak backend:
+- Reads the supportive response aloud when an emotion is selected
+- For upset/sad zones: reads both the response and the joke
+- For happy/calm zones: reads the fun fact or affirmation when selected
+- Runs in a dedicated background thread — never blocks the UI
+- Configurable rate (default 140 wpm) and volume in config.json
+
+### Emotion-Based Content
+
+| Zone | Extra Content | Behavior |
+|------|--------------|----------|
+| Red (Upset) | Funny math joke | Auto-appended below the response |
+| Yellow (Sad) | Funny math joke | Auto-appended below the response |
+| Blue (Happy) | Fun Fact / Affirmation buttons | Student chooses, timer resets |
+| Green (Calm) | Fun Fact / Affirmation buttons | Student chooses, timer resets |
+
+Content is loaded from `data/content.json` (12 jokes, 12 fun facts, 12 affirmations — all teacher-reviewed and age-appropriate).
+
+### Anonymous Interaction Analytics
+
+Zone click counts are tracked per day for research purposes:
+- **On-device:** Small count badge on each zone tile (top-left corner)
+- **Admin dashboard:** Bar chart with date navigation, accessed via gear icon + 4-digit PIN
+- **Web dashboard:** Flask dashboard at localhost:8080 with date picker and bar chart
+- No personal data collected — only anonymous zone + timestamp
 
 ## Hardware
 
@@ -54,11 +84,13 @@ The camera's mood suggestion automatically expires after a configurable interval
 | Camera | python3-opencv | 4.6.0 | 37.9 ms/frame |
 | Face Detection | tflite-runtime + BlazeFace | 2.14.0 | 24.1 ms/frame, multi-face with best-face selection |
 | Face Landmarks | tflite-runtime + Face Mesh | 2.14.0 | 50.2 ms/frame, 468 points |
-| Emotion Scoring | NumPy (pure geometry) | 1.24.2 | < 1 ms |
+| Emotion Scoring | NumPy (pure geometry) | 1.24.2 | < 1 ms, EMA smoothing |
 | Full Pipeline | Capture + Detect + Mesh + Score | — | ~74.4 ms (~13 fps) |
 | Responses | responses.json | — | < 1 ms lookup |
-| Mood Log | SQLite3 | stdlib | 12.7 ms/100 rows |
-| Dashboard | Flask | 2.2.2 | localhost:8080 |
+| Content | content.json | — | Jokes, facts, affirmations |
+| TTS | pyttsx3 (espeak) | 2.99 | Offline, background thread |
+| Mood Log | SQLite3 | stdlib | 12.7 ms/100 rows, date-scoped queries |
+| Dashboard | Flask | 2.2.2 | localhost:8080, date picker + bar chart |
 
 **LLM**: Zero LLM at runtime. The Pi's 32-bit armhf userspace cannot run any LLM runtime (Ollama, llama-cpp-python, PyTorch — all require 64-bit). Responses are pre-generated on a separate laptop using Ollama, reviewed by a teacher, then copied to the Pi as a JSON file.
 
@@ -67,13 +99,16 @@ The camera's mood suggestion automatically expires after a configurable interval
 ```
 /opt/moodup/
 ├── src/
-│   ├── main.py           # Entry point, Pygame event loop
+│   ├── main.py           # Entry point, Pygame event loop, TTS + analytics wiring
 │   ├── ui.py             # Zone grid, emotion picker, response display, Calm Down
 │   │                     #   Suggestion banner, pulsing glow, debug overlay
+│   │                     #   Admin PIN screen, admin dashboard, zone count overlay
 │   ├── vision.py         # Camera capture, BlazeFace, Face Mesh (background thread)
-│   │                     #   Multi-face selection, mood expiry, debug frame
+│   │                     #   Multi-face selection, mood expiry, EMA smoothing
 │   ├── responses.py      # ResponseLibrary — loads responses.json
-│   ├── logger.py         # SQLite mood log (anonymous)
+│   ├── content.py        # ContentLibrary — loads content.json (jokes, facts, affirmations)
+│   ├── tts.py            # TTSEngine — pyttsx3/espeak in background thread
+│   ├── logger.py         # SQLite mood log (anonymous, date-scoped queries)
 │   ├── config.py         # Reads config.json at startup
 │   ├── calm_down.py      # Configurable red-zone trigger + auto-exit logic
 │   ├── consent.py        # First-use consent screen persistence
@@ -83,9 +118,10 @@ The camera's mood suggestion automatically expires after a configurable interval
 │   └── face_mesh.tflite      # Face Mesh 468-point (1.2 MB)
 ├── data/
 │   ├── responses.json        # Pre-generated, teacher-reviewed responses
+│   ├── content.json          # Jokes, fun facts, affirmations
 │   └── mood_log.db           # SQLite database (auto-created)
 ├── templates/
-│   └── dashboard.html        # Teacher dashboard template
+│   └── dashboard.html        # Teacher dashboard template (date picker + bar chart)
 ├── config.json               # Admin-editable settings
 ├── generate_responses.py     # Laptop-side Ollama response generator
 ├── requirements.txt          # pip dependencies
@@ -105,13 +141,13 @@ Raspberry Pi 4 running Raspbian Bookworm 12 (32-bit armhf) with a connected touc
 ```bash
 # Install system dependencies (most are pre-installed)
 sudo apt update
-sudo apt install -y python3-pygame python3-opencv python3-numpy python3-flask fonts-noto-color-emoji
+sudo apt install -y python3-pygame python3-opencv python3-numpy python3-flask espeak fonts-noto-color-emoji
 
-# Install tflite-runtime (armv7l wheel)
-pip3 install tflite-runtime --break-system-packages
+# Install pip dependencies (armv7l wheels)
+pip3 install tflite-runtime pyttsx3 --break-system-packages
 
 # Verify
-python3 -c "import pygame, cv2, tflite_runtime, flask; print('All dependencies OK')"
+python3 -c "import pygame, cv2, tflite_runtime, flask, pyttsx3; print('All dependencies OK')"
 ```
 
 ### Run
@@ -157,11 +193,23 @@ All settings are in `config.json`. The app reads it once at startup.
 |---------|-------------|
 | `display` | `width`, `height`, `fullscreen`, `fps_cap` |
 | `camera` | `device_index`, `capture_width/height`, `detection_fps`, `enabled` |
-| `camera` | `show_suggestion_banner`, `debug_overlay`, `mood_reset_seconds` (default 5) |
+| `camera` | `show_suggestion_banner`, `debug_overlay`, `mood_reset_seconds` (default 5), `smoothing_alpha` (default 0.3) |
 | `calm_down` | `red_zone_trigger_seconds` (default 90, range 30-180), `breathing_cycle_seconds`, `enabled` |
-| `ui` | `header_text`, `zone_labels`, `zone_descriptions`, `response_display_seconds` |
+| `ui` | `header_text`, `zone_labels`, `zone_descriptions`, `response_display_seconds` (default 15), `show_zone_counts` |
 | `privacy` | `store_images` (always false), `log_zone_only` (default true), `consent_required` |
+| `admin` | `pin` (default "1234"), `pin_enabled` (default true) |
+| `audio` | `enabled`, `volume` (0.0-1.0), `tts_rate` (words per minute), `tts_engine` ("espeak") |
 | `dashboard` | `enabled`, `port` (default 8080), `host` (default 127.0.0.1) |
+
+### Admin Dashboard
+
+Tap the gear icon (top-right of home screen) to access the on-device admin dashboard:
+1. Enter the 4-digit PIN (default: `1234`, configurable in `config.json`)
+2. View zone click counts as a bar chart
+3. Use `<` / `>` arrows to navigate between dates
+4. Tap "Back" to return to the home screen
+
+The Flask web dashboard at `http://127.0.0.1:8080` provides the same analytics with a date picker in the browser.
 
 ### Disabling the Camera
 
@@ -171,7 +219,7 @@ Set `camera.enabled` to `false` in `config.json`. The touch UI works fully witho
 
 Set `camera.debug_overlay` to `true` in `config.json` to show a picture-in-picture camera feed with:
 - Face bounding box (green = scored, orange = detected but scoring failed)
-- Zone label, energy, and comfort values
+- Zone label, energy, and comfort values (EMA-smoothed)
 - Real-time FPS counter
 
 ### Calm Down Timing
@@ -187,9 +235,13 @@ Values outside the min/max range are automatically clamped with a console warnin
 ## UI States
 
 ```
-CONSENT ──tap OK──→ HOME ──tap zone──→ EMOTIONS ──tap emotion──→ RESPONSE ──8s/tap──→ HOME
-                      │                    │
-                      │                    └──< Back──→ HOME
+CONSENT ──tap OK──→ HOME ──tap zone──→ EMOTIONS ──tap emotion──→ RESPONSE ──15s/tap──→ HOME
+                      │                    │                         │
+                      │                    └──< Back──→ HOME         ├──Fun Fact btn──→ RESPONSE (bonus)
+                      │                                              └──Affirmation btn──→ RESPONSE (bonus)
+                      │
+                      ├──gear icon──→ ADMIN_PIN ──correct──→ ADMIN_DASHBOARD ──back──→ HOME
+                      │                  └──cancel──→ HOME
                       │
                       └──90s red zone + no touch──→ CALM_DOWN ──tap/zone shift──→ HOME
 ```
@@ -200,6 +252,7 @@ CONSENT ──tap OK──→ HOME ──tap zone──→ EMOTIONS ──tap em
 - **Suggestion banner**: Semi-transparent bar showing "You might be feeling UPSET" (configurable via `show_suggestion_banner`)
 - **Face indicator**: Top-right shows green "FACE" when detected, grey "NO FACE" when not
 - **Camera dot**: Green dot with "CAM" label when camera is active
+- **Zone count badges**: Small count number in top-left of each zone tile (today's click count)
 
 ## Emotion Framework
 
@@ -214,7 +267,7 @@ Based on the Yale Mood Meter (Energy x Comfort axes), with an intentional Blue/Y
 
 ### Facial Scoring Model
 
-Five geometric features extracted from 468 Face Mesh landmarks:
+Five geometric features extracted from 468 Face Mesh landmarks, with EMA smoothing (alpha=0.3) to prevent frame-to-frame jitter:
 
 | Feature | Landmarks | Measures |
 |---------|-----------|----------|
@@ -265,8 +318,10 @@ http://127.0.0.1:8080
 
 The dashboard shows:
 - Total check-in count
-- Zone distribution for the last 24 hours (Red / Blue / Yellow / Green)
+- Zone distribution cards (Red / Blue / Yellow / Green)
+- **Daily analytics**: Date picker with bar chart of zone counts per day
 - Recent check-in log with timestamps
+- API endpoints: `/api/counts/<YYYY-MM-DD>`, `/api/dates`, `/api/recent`
 
 The dashboard is bound to `127.0.0.1` only and is not accessible from other devices on the network.
 
@@ -284,6 +339,7 @@ Privacy is enforced by architecture, not just policy:
 - **Local dashboard** — Flask bound to `127.0.0.1`, not accessible from the network
 - **`store_images: false`** — hardcoded enforcement in `config.py`, cannot be overridden by config file
 - **Mood expiry** — facial mood suggestions expire after `mood_reset_seconds`, no persistent facial data
+- **Admin PIN** — settings dashboard protected by 4-digit PIN to prevent unauthorized access
 
 ## Troubleshooting
 
@@ -300,11 +356,14 @@ Privacy is enforced by architecture, not just policy:
 | Calm Down never triggers | Requires camera enabled AND 90s sustained red-zone with no touch. Check `calm_down.enabled` in config. |
 | Debug overlay not showing | Set `camera.debug_overlay: true` in `config.json` and restart the app. |
 | Stale "FACE" indicator | Should auto-clear after `mood_reset_seconds`. If stuck, check vision thread in logs. |
+| TTS not speaking | Check `audio.enabled: true` in config.json. Verify espeak: `espeak "test"`. Check pyttsx3: `python3 -c "import pyttsx3"`. |
+| No sound from speaker | Check Pi audio output: `aplay -l`. Ensure volume is up: `amixer sset Master 80%`. |
+| Admin PIN forgotten | Default PIN is `1234`. Edit `admin.pin` in `config.json` to reset. |
 
 ## Design Documents
 
 - **Proposal**: `~/Documents/visual-mood-meter-proposal.md` (also `.html`)
-- **Presentation**: `~/Documents/visual-mood-meter-presentation_v3.html`
+- **Presentation**: `~/Documents/visual-mood-meter-presentation_v4.html`
 - **Architecture**: `~/Documents/architecture-design.html`
 - **BDD Specification**: `FEATURES.md` (Gherkin format)
 

@@ -1,5 +1,5 @@
 {
-  "version": "1.0",
+  "version": "1.1",
 
   "display": {
     "width": 1024,
@@ -17,7 +17,7 @@
     "detection_height": 240,
     "show_indicator": true,
     "show_suggestion_banner": true,
-    "debug_overlay": true,
+    "debug_overlay": false,
     "debug_overlay_width": 160,
     "debug_overlay_height": 120,
     "mood_reset_seconds": 5,
@@ -50,7 +50,8 @@
     },
     "font_size_tile": 22,
     "font_size_header": 28,
-    "response_display_seconds": 8
+    "response_display_seconds": 15,
+    "show_zone_counts": true
   },
 
   "privacy": {
@@ -60,6 +61,11 @@
     "consent_text": "This device helps you check in with your feelings.\nNo photos are saved. No one sees your face.\nOnly your mood color is recorded.\n\nTap OK to begin."
   },
 
+  "admin": {
+    "pin": "1234",
+    "pin_enabled": true
+  },
+
   "dashboard": {
     "enabled": true,
     "port": 8080,
@@ -67,14 +73,17 @@
   },
 
   "audio": {
-    "enabled": false,
-    "volume": 0.7
+    "enabled": true,
+    "volume": 0.7,
+    "tts_rate": 140,
+    "tts_engine": "espeak"
   },
 
   "paths": {
     "models_dir": "models",
     "data_dir": "data",
     "responses_file": "data/responses.json",
+    "content_file": "data/content.json",
     "mood_db": "data/mood_log.db"
   }
 }

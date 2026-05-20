@@ -3,12 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>M∞d Up — Teacher Dashboard</title>
+<title>M&#8734;d Up — Teacher Dashboard</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: 'Segoe UI', system-ui, sans-serif; background: #f4f6f9; color: #2c3e50; line-height: 1.6; }
   .container { max-width: 900px; margin: 0 auto; padding: 2rem 1.5rem; }
   h1 { font-size: 1.5rem; font-weight: 800; margin-bottom: 0.5rem; }
+  h2 { font-size: 1.1rem; margin-bottom: 1rem; }
   .subtitle { color: #7f8c8d; font-size: 0.9rem; margin-bottom: 2rem; }
   .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 2rem; }
   .card { border-radius: 10px; padding: 1.25rem; color: #fff; text-align: center; }
@@ -22,12 +23,32 @@
            box-shadow: 0 2px 8px rgba(0,0,0,0.08); text-align: center; }
   .total h3 { font-size: 1.8rem; color: #1a1a2e; }
   .total p { color: #7f8c8d; font-size: 0.85rem; }
+
+  /* Date picker section */
+  .date-section { background: #fff; border-radius: 10px; padding: 1.25rem; margin-bottom: 2rem;
+                  box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+  .date-row { display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem; }
+  .date-row label { font-weight: 600; }
+  .date-row input[type="date"] { padding: 0.4rem 0.6rem; border: 1px solid #ddd; border-radius: 6px;
+                                  font-size: 0.9rem; }
+  .bar-chart { display: flex; align-items: flex-end; justify-content: center; gap: 1.5rem;
+               height: 200px; padding: 1rem 0; }
+  .bar-col { display: flex; flex-direction: column; align-items: center; flex: 1; max-width: 120px; }
+  .bar-col .bar { width: 100%; border-radius: 6px 6px 0 0; transition: height 0.3s; min-height: 4px; }
+  .bar-col .bar-count { font-weight: 800; font-size: 1.2rem; margin-bottom: 0.3rem; }
+  .bar-col .bar-label { font-size: 0.8rem; color: #7f8c8d; margin-top: 0.4rem; }
+  .bar-red    { background: #c0392b; }
+  .bar-blue   { background: #2471a3; }
+  .bar-yellow { background: #c9a80d; }
+  .bar-green  { background: #1e8449; }
+
   table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 10px;
           overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
   th { background: #1a1a2e; color: #fff; padding: 0.7rem 1rem; text-align: left; font-size: 0.82rem; }
   td { padding: 0.6rem 1rem; border-bottom: 1px solid #eee; font-size: 0.85rem; }
   tr:nth-child(even) td { background: #f9fafb; }
-  .zone-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 0.5rem; vertical-align: middle; }
+  .zone-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%;
+              margin-right: 0.5rem; vertical-align: middle; }
   .dot-red    { background: #c0392b; }
   .dot-blue   { background: #2471a3; }
   .dot-yellow { background: #c9a80d; }
@@ -39,8 +60,8 @@
 </head>
 <body>
 <div class="container">
-  <h1>M∞d Up — Teacher Dashboard</h1>
-  <p class="subtitle">Anonymous mood trends (last 24 hours) &bull; localhost only</p>
+  <h1>M&#8734;d Up — Teacher Dashboard</h1>
+  <p class="subtitle">Anonymous mood trends &bull; localhost only &bull; research purposes</p>
 
   <div class="total">
     <h3>{{ total }}</h3>
@@ -66,7 +87,38 @@
     </div>
   </div>
 
-  <h2 style="font-size:1.1rem; margin-bottom:1rem;">Recent Check-ins</h2>
+  <!-- Date-specific analytics -->
+  <div class="date-section">
+    <h2>Daily Analytics</h2>
+    <div class="date-row">
+      <label for="datePicker">Select date:</label>
+      <input type="date" id="datePicker">
+    </div>
+    <div class="bar-chart" id="barChart">
+      <div class="bar-col">
+        <span class="bar-count" id="cnt-red">0</span>
+        <div class="bar bar-red" id="bar-red" style="height:4px"></div>
+        <span class="bar-label">UPSET</span>
+      </div>
+      <div class="bar-col">
+        <span class="bar-count" id="cnt-blue">0</span>
+        <div class="bar bar-blue" id="bar-blue" style="height:4px"></div>
+        <span class="bar-label">HAPPY</span>
+      </div>
+      <div class="bar-col">
+        <span class="bar-count" id="cnt-yellow">0</span>
+        <div class="bar bar-yellow" id="bar-yellow" style="height:4px"></div>
+        <span class="bar-label">SAD</span>
+      </div>
+      <div class="bar-col">
+        <span class="bar-count" id="cnt-green">0</span>
+        <div class="bar bar-green" id="bar-green" style="height:4px"></div>
+        <span class="bar-label">CALM</span>
+      </div>
+    </div>
+  </div>
+
+  <h2>Recent Check-ins</h2>
   <table>
     <thead>
       <tr><th>#</th><th>Time</th><th>Zone</th><th>Emotion</th></tr>
@@ -90,10 +142,50 @@
   </table>
 
   <div class="privacy-note">
-    No personal data is stored. Only anonymous mood zone and timestamp are recorded.
+    No personal data is stored. Only anonymous mood zone and timestamp are recorded.<br>
+    Data is for research purposes only.
   </div>
 
-  <footer>M∞d Up Teacher Dashboard &bull; Runs on localhost only</footer>
+  <footer>M&#8734;d Up Teacher Dashboard &bull; Runs on localhost only</footer>
 </div>
+
+<script>
+(function() {
+  const picker = document.getElementById('datePicker');
+  const zones = ['red', 'blue', 'yellow', 'green'];
+  const maxBarH = 160;
+
+  // Default to today
+  const today = new Date().toISOString().split('T')[0];
+  picker.value = today;
+  picker.max = today;
+
+  function updateChart(dateStr) {
+    fetch('/api/counts/' + dateStr)
+      .then(r => r.json())
+      .then(data => {
+        let maxVal = 0;
+        zones.forEach(z => { maxVal = Math.max(maxVal, data[z] || 0); });
+        if (maxVal === 0) maxVal = 1;
+
+        zones.forEach(z => {
+          const count = data[z] || 0;
+          document.getElementById('cnt-' + z).textContent = count;
+          const h = Math.max(4, (count / maxVal) * maxBarH);
+          document.getElementById('bar-' + z).style.height = h + 'px';
+        });
+      })
+      .catch(() => {
+        zones.forEach(z => {
+          document.getElementById('cnt-' + z).textContent = '?';
+          document.getElementById('bar-' + z).style.height = '4px';
+        });
+      });
+  }
+
+  picker.addEventListener('change', () => updateChart(picker.value));
+  updateChart(today);
+})();
+</script>
 </body>
 </html>

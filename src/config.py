@@ -10,7 +10,7 @@ def load(path=None):
     with open(path) as f:
         cfg = json.load(f)
     # Resolve relative paths to absolute
-    for key in ("models_dir", "data_dir", "responses_file", "mood_db"):
+    for key in ("models_dir", "data_dir", "responses_file", "content_file", "mood_db"):
         p = cfg.get("paths", {}).get(key, "")
         if p and not os.path.isabs(p):
             cfg["paths"][key] = os.path.join(_BASE_DIR, p)
